@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>PunchOut Catalog POC with Oracle Fusion Settings</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px auto;
+      max-width: 900px;
+    }
+    .product {
+      border: 1px solid #ddd;
+      padding: 10px;
+      margin-bottom: 15px;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+    }
+    .product img {
+      width: 100px;
+      height: 100px;
+      object-fit: cover;
+    }
+    .product-details {
+      flex-grow: 1;
+    }
+    button {
+      padding: 8px 12px;
+      cursor: pointer;
+    }
+    #cart {
+      margin-top: 30px;
+      border-top: 2px solid #333;
+      padding-top: 20px;
+    }
+    #cart ul {
+      list-style: none;
+      padding-left: 0;
+    }
+    #config {
+      margin-bottom: 30px;
+      padding: 15px;
+      border: 1px solid #aaa;
+      background-color: #f9f9f9;
+    }
+    #config label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: bold;
+    }
+    #config input {
+      width: 100%;
+      padding: 6px;
+      margin-bottom: 15px;
+      box-sizing: border-box;
+    }
+    #output {
+      margin-top: 30px;
+      padding: 15px;
+      border: 1px solid green;
+      background-color: #f0fff0;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Supplier PunchOut Catalog (POC)</h1>
+  <p>This page simulates a punchout catalog for Oracle Fusion integration testing.</p>
+
+  <div id="config">
+    <h3>PunchOut Configuration</h3>
+    <label for="punchout-url">PunchOut URL</label>
+    <input type="text" id="punchout-url" placeholder="https://yourdomain.com/punchout_catalog.html" />
+
+    <label for="domain">Domain</label>
+    <input type="text" id="domain" placeholder="e.g. NetworkID, DUNS, UserID" value="NetworkID" />
+
+    <label for="identity">Identity (Username)</label>
+    <input type="text" id="identity" placeholder="e.g. demo_buyer_001" value="demo_buyer_001" />
+
+    <label for="shared-secret">Shared Secret (Password)</label>
+    <input type="password" id="shared-secret" placeholder="e.g. demo_secret" value="demo_secret" />
+
+    <label for="return-url">PunchOut Return URL</label>
+    <input type="text" id="return-url" placeholder="https://oracle.com/return-to-fusion" />
+  </div>
+
+  <div id="catalog">
+    <!-- Products will load here -->
+  </div>
+
+  <div id="cart">
+    <h2>Shopping Cart</h2>
+    <ul id="cart-items">
+      <li>Your cart is empty</li>
+    </ul>
+    <button id="checkout-btn" disabled>Checkout</button>
+  </div>
+
+  <div id="output" style="display:none;">
+    <h3>Simulated PunchOut Payload (cXML-like JSON)</h3>
+    <pre id="output-json"></pre>
+  </div>
+
+  <script>
+    const products = [
+      { id: 1, name: "Wireless Mouse", price: 25.99, image: "https://via.placeholder.com/100?text=Mouse" },
+      { id: 2, name: "Mechanical Keyboard", price: 89.99, image: "https://via.placeholder.com/100?text=Keyboard" },
+      { id: 3, name: "USB-C Hub", price: 45.00, image: "https://via.placeholder.com/100?text=Hub" },
+      { id: 4, name: "27-inch Monitor", price: 299.99, image: "https://via.placeholder.com/100?text=Monitor" }
+    ];
+
+    const catalogDiv = document.getElementById('catalog');
+    const cartItemsUl = document.getElementById('cart-items');
+    const checkoutBtn = document.getElementById('checkout-btn');
+    const outputDiv = document.getElementById('output');
+    const outputJson = document.getElementById('output-json');
+
+    // Config fields
+    const punchoutUrlInput = document.getElementById('punchout-url');
+    const domainInput = document.getElementById('domain');
+    const identityInput = document.getElementById('identity');
+    const secretInput = document.getElementById('shared-secret');
+    const returnUrlInput = document.getElementById('return-url');
+
+    let cart = {};
+
+    function renderCatalog() {
+      products.forEach(product => {
+        const div = document.createElement('div');
+        div.className = 'product';
+        div.innerHTML = `
+          <img src="${product.image}" alt="${product.name}" />
+          <div class="product-details">
+            <h3>${product.name}</h3>
+            <p>Price: $${product.price.toFixed(2)}</p>
+          </div>
+          <button data-id="${product.id}">Add to Cart</button>
+        `;
+        catalogDiv.appendChild(div);
+      });
+    }
+
+    function updateCartUI() {
+      cartItemsUl.innerHTML = '';
+      const keys = Object.keys(cart);
+      if (keys.length === 0) {
+        cartItemsUl.innerHTML = '<li>Your cart is empty</li>';
+        checkoutBtn.disabled = true;
+        return;
+      }
+      keys.forEach(id => {
+        const product = products.find(p => p.id == id);
+        const qty = cart[id];
+        const li = document.createElement('li');
+        li.textContent = `${product.name} - Quantity: ${qty} - Subtotal: $${(product.price * qty).toFixed(2)}`;
+        cartItemsUl.appendChild(li);
+      });
+      checkoutBtn.disabled = false;
+    }
+
+    catalogDiv.addEventListener('click', (e) => {
+      if (e.target.tagName === 'BUTTON') {
+        const id = e.target.getAttribute('data-id');
+        cart[id] = (cart[id] || 0) + 1;
+        updateCartUI();
+      }
+    });
+
+    checkoutBtn.addEventListener('click', () => {
+      const punchoutUrl = punchoutUrlInput.value.trim();
+      const domain = domainInput.value.trim();
+      const identity = identityInput.value.trim();
+      const sharedSecret = secretInput.value.trim();
+      const returnUrl = returnUrlInput.value.trim();
+
+      if (!punchoutUrl || !domain || !identity || !sharedSecret) {
+        alert('Please complete all punchout configuration fields before checkout.');
+        return;
+      }
+
+      const payload = {
+        punchoutSetupRequest: {
+          punchoutUrl,
+          header: {
+            sender: {
+              credential: {
+                domain,
+                identity,
+                sharedSecret
+              },
+              userAgent: "Oracle Fusion Test Client"
+            }
+          },
+          browserFormPost: {
+            returnURL: returnUrl || "https://return.example.com"
+          },
+          cart: Object.entries(cart).map(([id, qty]) => {
+            const product = products.find(p => p.id == id);
+            return {
+              productId: product.id,
+              name: product.name,
+              quantity: qty,
+              unitPrice: product.price.toFixed(2),
+              subtotal: (product.price * qty).toFixed(2)
+            };
+          })
+        }
+      };
+
+      outputDiv.style.display = 'block';
+      outputJson.textContent = JSON.stringify(payload, null, 2);
+    });
+
+    renderCatalog();
+  </script>
+
+</body>
+</html>
